@@ -1,0 +1,211 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <title>Monitoring & Security — SOC</title>
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <link rel="stylesheet" href="{{ url_for('static', filename='css/style.css') }}">
+</head>
+<body class="page-monitoring">
+
+<div class="mon-shell">
+    <header class="mon-header">
+        <div>
+            <h1 class="mon-title">Monitoring &amp; Security</h1>
+            <p class="mon-sub">Operations overview · rolling window</p>
+        </div>
+        <div class="mon-header-actions">
+            <span class="mon-meta">User: <strong>{{ current_user.username }}</strong></span>
+            <span class="mon-meta mon-live">Live: <span id="rtStatus">connecting…</span></span>
+            <form method="post" action="{{ url_for('auth.logout') }}">
+                <button class="mon-btn mon-btn-ghost" type="submit">Logout</button>
+            </form>
+        </div>
+    </header>
+
+    <p class="mon-section-label">Alert posture <span class="mon-muted">(last 24 hours)</span></p>
+    <section class="mon-kpi-grid">
+        <article class="mon-kpi-card mon-kpi-teal">
+            <div class="mon-kpi-head">
+                <span class="mon-kpi-title">Moderate</span>
+                <span class="mon-kpi-note mon-muted">MEDIUM severity</span>
+            </div>
+            <div class="mon-kpi-value" id="kpiModerateTotal">—</div>
+            <div class="mon-spark-wrap"><canvas id="sparkModerate" height="48"></canvas></div>
+        </article>
+        <article class="mon-kpi-card mon-kpi-orange">
+            <div class="mon-kpi-head">
+                <span class="mon-kpi-title">High</span>
+                <span class="mon-kpi-note mon-muted">HIGH severity</span>
+            </div>
+            <div class="mon-kpi-value" id="kpiHighTotal">—</div>
+            <div class="mon-spark-wrap"><canvas id="sparkHigh" height="48"></canvas></div>
+        </article>
+        <article class="mon-kpi-card mon-kpi-pink">
+            <div class="mon-kpi-head">
+                <span class="mon-kpi-title">Critical</span>
+                <span class="mon-kpi-note mon-muted">CRITICAL severity</span>
+            </div>
+            <div class="mon-kpi-value" id="kpiCriticalTotal">—</div>
+            <div class="mon-spark-wrap"><canvas id="sparkCritical" height="48"></canvas></div>
+        </article>
+        <article class="mon-kpi-card mon-kpi-purple">
+            <div class="mon-kpi-head">
+                <span class="mon-kpi-title">Resolved</span>
+                <span class="mon-kpi-note mon-muted">status = RESOLVED</span>
+            </div>
+            <div class="mon-kpi-value" id="kpiResolvedTotal">—</div>
+            <div class="mon-spark-wrap"><canvas id="sparkResolved" height="48"></canvas></div>
+        </article>
+    </section>
+
+    <section class="mon-row mon-row-3">
+        <div class="mon-card">
+            <div class="mon-card-hd">
+                <h2>Security events <span class="mon-muted">by hour</span></h2>
+                <span class="mon-chip">SUCCESS vs FAILED</span>
+            </div>
+            <div class="mon-chart-tall"><canvas id="chartHourly"></canvas></div>
+        </div>
+        <div class="mon-card">
+            <div class="mon-card-hd">
+                <h2>Authentication <span class="mon-muted">last hour</span></h2>
+                <span class="mon-chip">LOGIN / FAILED_LOGIN / PASSWORD_CHANGE</span>
+            </div>
+            <div class="mon-chart-mid"><canvas id="chartLogin"></canvas></div>
+        </div>
+        <div class="mon-card">
+            <div class="mon-card-hd">
+                <h2>Recent activity</h2>
+                <span class="mon-chip">Latest logs</span>
+            </div>
+            <div class="mon-table-scroll">
+                <table class="mon-table mon-table-compact">
+                    <thead>
+                        <tr>
+                            <th>Event</th>
+                            <th>Source</th>
+                            <th>Severity</th>
+                            <th>Progress</th>
+                        </tr>
+                    </thead>
+                    <tbody id="streamsTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+
+    <section class="mon-row mon-row-3">
+        <div class="mon-card">
+            <div class="mon-card-hd">
+                <h2>Top event types</h2>
+                <span class="mon-chip">Volume · 24h</span>
+            </div>
+            <div class="mon-chart-mid"><canvas id="chartTopEvents"></canvas></div>
+        </div>
+        <div class="mon-card">
+            <div class="mon-card-hd">
+                <h2>Outcome mix</h2>
+                <span class="mon-chip">SUCCESS vs FAILED · top types</span>
+            </div>
+            <div class="mon-chart-mid"><canvas id="chartStacked"></canvas></div>
+        </div>
+        <div class="mon-card mon-card-center">
+            <div class="mon-card-hd">
+                <h2>Alert workflow</h2>
+                <span class="mon-chip">OPEN / ACK / RESOLVED</span>
+            </div>
+            <div class="mon-donut-wrap"><canvas id="chartAlertMix"></canvas></div>
+        </div>
+    </section>
+
+    <p class="mon-section-label">Detailed streams</p>
+    <section class="mon-row mon-row-2">
+        <div class="mon-card">
+            <div class="mon-card-hd mon-card-hd-stack">
+                <h2>Security event log</h2>
+                <div class="filters mon-filters">
+                    <input id="filterQ" placeholder="Search (ip / event / status)…" />
+                    <select id="filterEventType">
+                        <option value="">All event types</option>
+                    </select>
+                    <select id="filterSeverity">
+                        <option value="">All severities</option>
+                        <option value="INFO">INFO</option>
+                        <option value="LOW">LOW</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH">HIGH</option>
+                        <option value="CRITICAL">CRITICAL</option>
+                    </select>
+                    <button class="mon-btn mon-btn-primary" type="button" id="btnApply">Apply</button>
+                    <a class="mon-btn mon-btn-outline" id="btnExportLogs" href="/export/logs.csv">Export CSV</a>
+                </div>
+            </div>
+            <div class="mon-table-scroll">
+                <table class="mon-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>IP</th>
+                            <th>Event</th>
+                            <th>Status</th>
+                            <th>Severity</th>
+                        </tr>
+                    </thead>
+                    <tbody id="logsTbody">
+                        {% for log in logs %}
+                        <tr data-log-id="{{ log.id }}">
+                            <td class="mon-muted">{{ log.created_at }}</td>
+                            <td>{{ log.ip_address }}</td>
+                            <td>{{ log.event_type }}</td>
+                            <td>{{ log.status }}</td>
+                            <td><span class="badge sev-{{ log.severity }}">{{ log.severity }}</span></td>
+                        </tr>
+                        {% endfor %}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+
+        <div class="mon-card">
+            <div class="mon-card-hd mon-card-hd-stack">
+                <h2>Alerts</h2>
+                <div class="filters mon-filters">
+                    <select id="filterAlertSeverity">
+                        <option value="">All severities</option>
+                        <option value="LOW">LOW</option>
+                        <option value="MEDIUM">MEDIUM</option>
+                        <option value="HIGH">HIGH</option>
+                        <option value="CRITICAL">CRITICAL</option>
+                    </select>
+                    <select id="filterAlertStatus">
+                        <option value="">All statuses</option>
+                        <option value="OPEN">OPEN</option>
+                        <option value="ACK">ACK</option>
+                        <option value="RESOLVED">RESOLVED</option>
+                    </select>
+                    <a class="mon-btn mon-btn-outline" id="btnExportAlerts" href="/export/alerts.csv">Export CSV</a>
+                </div>
+            </div>
+            <div class="mon-table-scroll">
+                <table class="mon-table">
+                    <thead>
+                        <tr>
+                            <th>Time</th>
+                            <th>IP</th>
+                            <th>Severity</th>
+                            <th>Rule</th>
+                            <th>Message</th>
+                        </tr>
+                    </thead>
+                    <tbody id="alertsTbody"></tbody>
+                </table>
+            </div>
+        </div>
+    </section>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/chart.js"></script>
+<script src="{{ url_for('static', filename='js/dashboard.js') }}"></script>
+</body>
+</html>
